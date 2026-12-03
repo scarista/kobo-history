@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e3a5f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Kobo History" />
+  <meta name="description" content="Alex's personal Kobo library and reading history analytics dashboard." />
+  <title>Alex's Kobo Reading History</title>
+
+  <!-- Dynamic Manifest & Icons injected before load -->
+  <link id="pwaManifestLink" rel="manifest" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" />
+
+  <!-- SheetJS & Chart.js -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+  <script>
+    (function setupPWAManifest() {
+      // Generate clean SVG app icon (standard + Android maskable safe zone)
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+        <rect width="512" height="512" fill="#1e3a5f"/>
+        <rect x="96" y="96" width="320" height="320" rx="56" fill="#274b7a"/>
+        <text x="256" y="318" font-family="system-ui, -apple-system, sans-serif" font-size="210" font-weight="700" fill="#ffffff" text-anchor="middle">K</text>
+      </svg>`;
+      const iconDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+      const baseUrl = window.location.href.split('#')[0].split('?')[0];
+      const scopeUrl = baseUrl.substring(0, baseUrl.lastIndexOf('/') + 1);
+
+      const manifest = {
+        name: "Alex's Kobo Reading History",
+        short_name: "Kobo History",
+        description: "Interactive personal Kobo library and reading history analytics.",
+        start_url: baseUrl,
+        scope: scopeUrl,
+        display: "standalone",
+        orientation: "any",
+        background_color: "#f6f7f9",
+        theme_color: "#1e3a5f",
+        icons: [
+          {
+            src: iconDataUrl,
+            sizes: "192x192",
+            type: "image/svg+xml",
+            purpose: "any"
+          },
+          {
+            src: iconDataUrl,
+            sizes: "512x512",
+            type: "image/svg+xml",
+            purpose: "any"
+          },
+          {
+            src: iconDataUrl,
+            sizes: "512x512",
+            type: "image/svg+xml",
+            purpose: "maskable"
+          }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      document.getElementById('pwaManifestLink').href = URL.createObjectURL(manifestBlob);
+      document.getElementById('appleTouchIcon').href = iconDataUrl;
+    })();
+  </script>
+
+  <style>
+    :root {
+      --bg-page: #f6f7f9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f3f6;
+      --border-light: #e2e6ec;
+      --border-medium: #cbd2dc;
+      --text-primary: #161b26;
+      --text-secondary: #4a5568;
+      --text-muted: #718096;
+      --accent-primary: #1e3a5f;
+      --accent-hover: #152a45;
+      --accent-soft: #ebf1f8;
+      --status-read: #1b7a5a;
+      --status-read-bg: #e6f4ef;
+      --status-reading: #c27803;
+      --status-reading-bg: #fef5e7;
+      --status-unread: #5c6b7e;
+      --status-unread-bg: #eef1f5;
+      --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* Top Header */
+    .topbar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-light);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      box-shadow: var(--shadow-sm);
+      padding-top: env(safe-area-inset-top);
+    }
+
+    .topbar-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--accent-primary);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .brand-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-left: 44px;
+    }
+
+    .file-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .offline-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--status-read-bg);
+      color: var(--status-read);
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 40px;
+      padding: 9px 15px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background: var(--accent-primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-install {
+      background: var(--status-read);
+      color: #ffffff;
+      display: none;
+    }
+
+    .btn-install:hover {
+      background: #146147;
+    }
+
+    .btn-secondary {
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border-color: var(--border-medium);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    /* Empty State / Dropzone */
+    .empty-state {
+      background: var(--bg-surface);
+      border: 1.5px dashed var(--border-medium);
+      border-radius: var(--radius-lg);
+      padding: 56px 20px;
+      text-align: center;
+      max-width: 680px;
+      margin: 32px auto;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .empty-state.dragover {
+      border-color: var(--accent-primary);
+      background: var(--accent-soft);
+    }
+
+    .empty-icon {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 16px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--accent-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .empty-state h2 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--text-primary);
+    }
+
+    .empty-state p {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      max-width: 480px;
+      margin: 0 auto 22px;
+    }
+
+    .schema-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 16px;
+    }
+
+    .pwa-banner {
+      background: var(--accent-soft);
+      border: 1px solid #c9d9ec;
+      color: var(--accent-primary);
+      padding: 11px 15px;
+      border-radius: var(--radius-md);
+      font-size: 0.84rem;
+      margin-bottom: 18px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .error-banner {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.875rem;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    /* Dashboard Content */
+    .dashboard-content {
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .dashboard-content.active {
+      display: flex;
+    }
+
+    /* Filter Bar */
+    .filter-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .filter-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .filter-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .filter-meta {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .filter-group label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .filter-control {
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 10px;
+      font-size: 0.86rem;
+      color: var(--text-primary);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-medium);
+      border-radius: var(--radius-md);
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .filter-control:focus {
+      border-color: var(--accent-primary);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 14px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .kpi-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .kpi-sub {
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+    }
+
+    /* Cards & Insights */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .card-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .insights-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .insight-item {
+      background: var(--bg-subtle);
+      border-left: 3px solid var(--accent-primary);
+      border-radius: 6px;
+      padding: 13px 15px;
+    }
+
+    .insight-item h4 {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .insight-item p {
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* Charts Row */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 960px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-wrapper {
+      position: relative;
+      height: 280px;
+      width: 100%;
+    }
+
+    /* Tables */
+    .table-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .search-input {
+      min-width: 220px;
+      max-width: 340px;
+      flex: 1;
+    }
+
+    .table-responsive {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      text-align: left;
+    }
+
+    thead {
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    th {
+      padding: 11px 13px;
+      font-weight: 600;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    th:hover {
+      color: var(--text-primary);
+      background: #e8ecf2;
+    }
+
+    th.num, td.num {
+      text-align: right;
+    }
+
+    td {
+      padding: 10px 13px;
+      border-bottom: 1px solid var(--border-light);
+      color: var(--text-primary);
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #fafbfd;
+    }
+
+    .author-link {
+      color: var(--accent-primary);
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .author-link:hover {
+      text-decoration: underline;
+    }
+
+    .progress-bar-bg {
+      width: 75px;
+      height: 6px;
+      background: var(--border-light);
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--status-read);
+      border-radius: 999px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-read {
+      background: var(--status-read-bg);
+      color: var(--status-read);
+    }
+
+    .status-reading {
+      background: var(--status-reading-bg);
+      color: var(--status-reading);
+    }
+
+    .status-unread {
+      background: var(--status-unread-bg);
+      color: var(--status-unread);
+    }
+
+    .muted-cell {
+      color: var(--text-muted);
+    }
+
+    /* Pagination */
+    .pagination {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .pagination-buttons {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-sm {
+      min-height: 36px;
+      padding: 6px 13px;
+      font-size: 0.82rem;
+    }
+
+    /* Footer */
+    footer {
+      max-width: 1380px;
+      margin: 20px auto 32px;
+      padding: 0 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-title-row">
+          <div class="brand-badge">K</div>
+          <h1>Alex's Kobo Reading History</h1>
+        </div>
+        <div class="brand-subtitle">
+          <span>Personal Library Analytics</span>
+          <span id="offlineReadyBadge" class="offline-pill" style="display: none;">Offline Ready</span>
+          <span id="fileBadge" class="file-pill" style="display: none;">No file loaded</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="btn btn-install" id="installAppBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          </svg>
+          Install App
+        </button>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" />
+        <button type="button" class="btn btn-primary" id="importBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          Import Spreadsheet
+        </button>
+        <button type="button" class="btn btn-secondary" id="clearFiltersBtn" disabled>
+          Clear Filters
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="pwaStatusBanner" class="pwa-banner"></div>
+    <div id="errorBanner" class="error-banner" role="alert"></div>
+
+    <!-- Empty State -->
+    <section id="emptyState" class="empty-state">
+      <div class="empty-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+        </svg>
+      </div>
+      <h2>Import Your Kobo Library Spreadsheet</h2>
+      <p>Tap below or drop an Excel file (<code>.xlsx</code> or <code>.xls</code>) from your device to generate reading metrics, yearly breakdowns, author summaries, and insights.</p>
+      <button type="button" class="btn btn-primary" id="emptyImportBtn">
+        Choose Excel File (.xlsx / .xls)
+      </button>
+      <div class="schema-hint">
+        Expected columns: Title, Author, Series, SeriesNumber, ReadStatus (0, 1, 2), DateLastRead, ISBN, Publisher
+      </div>
+    </section>
+
+    <!-- Active Dashboard -->
+    <div id="dashboardContent" class="dashboard-content">
+
+      <!-- Dynamic Filters -->
+      <section class="filter-panel" aria-label="Library Filters">
+        <div class="filter-header">
+          <span class="filter-title">Interactive Filters &amp; Date Range</span>
+          <span class="filter-meta" id="filterSummaryText">Showing all records</span>
+        </div>
+        <div class="filter-grid">
+          <div class="filter-group">
+            <label for="statusFilter">Reading Status</label>
+            <select id="statusFilter" class="filter-control">
+              <option value="all">All Statuses</option>
+              <option value="2">Read (2)</option>
+              <option value="1">Currently Reading (1)</option>
+              <option value="0">Unread (0)</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="authorFilter">Author</label>
+            <select id="authorFilter" class="filter-control">
+              <option value="all">All Authors</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="seriesFilter">Series</label>
+            <select id="seriesFilter" class="filter-control">
+              <option value="all">All Series &amp; Standalones</option>
+              <option value="__series_only__">All Series Only</option>
+              <option value="__standalone__">Standalone Books Only</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="publisherFilter">Publisher</label>
+            <select id="publisherFilter" class="filter-control">
+              <option value="all">All Publishers</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="dateFromFilter">Activity From (DD/MM/YYYY)</label>
+            <input type="date" id="dateFromFilter" class="filter-control" />
+          </div>
+          <div class="filter-group">
+            <label for="dateToFilter">Activity To (DD/MM/YYYY)</label>
+            <input type="date" id="dateToFilter" class="filter-control" />
+          </div>
+        </div>
+      </section>
+
+      <!-- KPI Cards -->
+      <section class="kpi-grid" aria-label="Key Performance Indicators">
+        <div class="kpi-card">
+          <span class="kpi-label">Total Books</span>
+          <span class="kpi-value" id="kpiTotal">0</span>
+          <span class="kpi-sub" id="kpiTotalSub">In filtered selection</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Books Read</span>
+          <span class="kpi-value" style="color: var(--status-read);" id="kpiRead">0</span>
+          <span class="kpi-sub" id="kpiReadSub">0.0% completion rate</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Currently Reading</span>
+          <span class="kpi-value" style="color: var(--status-reading);" id="kpiReading">0</span>
+          <span class="kpi-sub" id="kpiReadingSub">In progress</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Unread Backlog</span>
+          <span class="kpi-value" style="color: var(--status-unread);" id="kpiUnread">0</span>
+          <span class="kpi-sub" id="kpiUnreadSub">0.0% of selection</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Distinct Authors</span>
+          <span class="kpi-value" id="kpiAuthors">0</span>
+          <span class="kpi-sub" id="kpiAuthorsSub">Across 0 publishers</span>
+        </div>
+      </section>
+
+      <!-- Automated Data Insights -->
+      <section class="card" aria-label="Automated Insights">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Key Reading Insights</h2>
+            <p class="card-subtitle">Dynamically derived exclusively from the active dataset</p>
+          </div>
+        </div>
+        <div class="insights-grid" id="insightsContainer"></div>
+      </section>
+
+      <!-- Charts -->
+      <section class="charts-grid" aria-label="Reading Charts">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Library Status Breakdown</h2>
+              <p class="card-subtitle">Books read, currently being read, and unread</p>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="statusChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Books Read by Year</h2>
+              <p class="card-subtitle">Completed titles (ReadStatus = 2) grouped by year last read</p>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="yearlyChart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Author Summary Table -->
+      <section class="card" aria-label="Author Summary">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Author Reading Summary</h2>
+            <p class="card-subtitle">Total books, read, currently reading, and unread counts per author (tap an author to filter)</p>
+          </div>
+        </div>
+        <div class="table-controls">
+          <input type="search" id="authorSearchInput" class="filter-control search-input" placeholder="Search author name..." />
+          <span class="filter-meta" id="authorCountMeta">0 authors</span>
+        </div>
+        <div class="table-responsive">
+          <table id="authorTable">
+            <thead>
+              <tr>
+                <th data-sort="author">Author</th>
+                <th class="num" data-sort="total">Total</th>
+                <th class="num" data-sort="read">Read</th>
+                <th class="num" data-sort="reading">Reading</th>
+                <th class="num" data-sort="unread">Unread</th>
+                <th class="num" data-sort="rate">Completion</th>
+              </tr>
+            </thead>
+            <tbody id="authorTableBody"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <span id="authorPageInfo">Showing 0–0 of 0</span>
+          <div class="pagination-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" id="authorPrevBtn">Previous</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="authorNextBtn">Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Full Book Catalogue Table -->
+      <section class="card" aria-label="Book Catalogue">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Filtered Book Catalogue</h2>
+            <p class="card-subtitle">Detailed records with U.K. date formatting (DD/MM/YYYY)</p>
+          </div>
+        </div>
+        <div class="table-controls">
+          <input type="search" id="bookSearchInput" class="filter-control search-input" placeholder="Search title, series, publisher, or ISBN..." />
+          <span class="filter-meta" id="bookCountMeta">0 books</span>
+        </div>
+        <div class="table-responsive">
+          <table id="bookTable">
+            <thead>
+              <tr>
+                <th data-sort="title">Title</th>
+                <th data-sort="author">Author</th>
+                <th data-sort="series">Series</th>
+                <th data-sort="status">Status</th>
+                <th data-sort="date">Date Last Read</th>
+                <th data-sort="publisher">Publisher</th>
+              </tr>
+            </thead>
+            <tbody id="bookTableBody"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <span id="bookPageInfo">Showing 0–0 of 0</span>
+          <div class="pagination-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" id="bookPrevBtn">Previous</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="bookNextBtn">Next</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer>
+    <span>All spreadsheet processing runs locally on your device.</span>
+    <span>Created by Alex</span>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- PWA Service Worker & Install Prompt Registration ---
+      let deferredInstallPrompt = null;
+      const installAppBtn = document.getElementById('installAppBtn');
+      const offlineReadyBadge = document.getElementById('offlineReadyBadge');
+      const pwaStatusBanner = document.getElementById('pwaStatusBanner');
+
+      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js')
+            .then((reg) => {
+              offlineReadyBadge.style.display = 'inline-flex';
+              reg.addEventListener('updatefound', () => {
+                const newWorker = reg.installing;
+                if (newWorker) {
+                  newWorker.addEventListener('statechange', () => {
+                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                      pwaStatusBanner.innerHTML = '<span>A newer version of the app is ready.</span><button type="button" class="btn btn-primary btn-sm" onclick="window.location.reload()">Refresh</button>';
+                      pwaStatusBanner.style.display = 'flex';
+                    }
+                  });
+                }
+              });
+            })
+            .catch((err) => {
+              console.warn('Service Worker registration skipped:', err);
+            });
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        installAppBtn.style.display = 'inline-flex';
+      });
+
+      installAppBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+          installAppBtn.style.display = 'none';
+        }
+        deferredInstallPrompt = null;
+      });
+
+      window.addEventListener('appinstalled', () => {
+        installAppBtn.style.display = 'none';
+        deferredInstallPrompt = null;
+      });
+
+      // --- Application State (starts strictly empty) ---
+      const state = {
+        rawBooks: [],
+        filteredBooks: [],
+        authorSummary: [],
+        filteredAuthors: [],
+        authorSort: { key: 'total', dir: 'desc' },
+        bookSort: { key: 'date', dir: 'desc' },
+        authorPage: 1,
+        authorPageSize: 12,
+        bookPage: 1,
+        bookPageSize: 15,
+        statusChart: null,
+        yearlyChart: null
+      };
+
+      const els = {
+        fileInput: document.getElementById('fileInput'),
+        importBtn: document.getElementById('importBtn'),
+        emptyImportBtn: document.getElementById('emptyImportBtn'),
+        clearFiltersBtn: document.getElementById('clearFiltersBtn'),
+        emptyState: document.getElementById('emptyState'),
+        dashboardContent: document.getElementById('dashboardContent'),
+        errorBanner: document.getElementById('errorBanner'),
+        fileBadge: document.getElementById('fileBadge'),
+
+        statusFilter: document.getElementById('statusFilter'),
+        authorFilter: document.getElementById('authorFilter'),
+        seriesFilter: document.getElementById('seriesFilter'),
+        publisherFilter: document.getElementById('publisherFilter'),
+        dateFromFilter: document.getElementById('dateFromFilter'),
+        dateToFilter: document.getElementById('dateToFilter'),
+        filterSummaryText: document.getElementById('filterSummaryText'),
+
+        kpiTotal: document.getElementById('kpiTotal'),
+        kpiTotalSub: document.getElementById('kpiTotalSub'),
+        kpiRead: document.getElementById('kpiRead'),
+        kpiReadSub: document.getElementById('kpiReadSub'),
+        kpiReading: document.getElementById('kpiReading'),
+        kpiReadingSub: document.getElementById('kpiReadingSub'),
+        kpiUnread: document.getElementById('kpiUnread'),
+        kpiUnreadSub: document.getElementById('kpiUnreadSub'),
+        kpiAuthors: document.getElementById('kpiAuthors'),
+        kpiAuthorsSub: document.getElementById('kpiAuthorsSub'),
+
+        insightsContainer: document.getElementById('insightsContainer'),
+
+        authorSearchInput: document.getElementById('authorSearchInput'),
+        authorCountMeta: document.getElementById('authorCountMeta'),
+        authorTableBody: document.getElementById('authorTableBody'),
+        authorPageInfo: document.getElementById('authorPageInfo'),
+        authorPrevBtn: document.getElementById('authorPrevBtn'),
+        authorNextBtn: document.getElementById('authorNextBtn'),
+
+        bookSearchInput: document.getElementById('bookSearchInput'),
+        bookCountMeta: document.getElementById('bookCountMeta'),
+        bookTableBody: document.getElementById('bookTableBody'),
+        bookPageInfo: document.getElementById('bookPageInfo'),
+        bookPrevBtn: document.getElementById('bookPrevBtn'),
+        bookNextBtn: document.getElementById('bookNextBtn')
+      };
+
+      const ukNumberFmt = new Intl.NumberFormat('en-GB');
+      const ukDateFmt = new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'UTC'
+      });
+
+      function formatUKDate(dateObj) {
+        if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) {
+          return '—';
+        }
+        return ukDateFmt.format(dateObj);
+      }
+
+      function cleanText(val) {
+        if (val === null || val === undefined) return '';
+        let str = String(val).trim();
+        if (!str) return '';
+        if (/Ã[\x80-\xBF]/.test(str)) {
+          try {
+            const bytes = new Uint8Array(str.length);
+            for (let i = 0; i < str.length; i++) {
+              bytes[i] = str.charCodeAt(i) & 0xff;
+            }
+            const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+            if (decoded) str = decoded;
+          } catch (_) {}
+        }
+        return str.replace(/\s+/g, ' ');
+      }
+
+      function parseFlexibleDate(val) {
+        if (val === null || val === undefined || val === '') return null;
+        if (val instanceof Date && !isNaN(val.getTime())) {
+          return val;
+        }
+        if (typeof val === 'number' && val > 20000 && val < 90000) {
+          const utcDays = Math.floor(val - 25569);
+          const utcValue = utcDays * 86400 * 1000;
+          const d = new Date(utcValue);
+          return isNaN(d.getTime()) ? null : d;
+        }
+        const str = String(val).trim();
+        if (!str) return null;
+
+        const isoNoTz = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/;
+        const match = str.match(isoNoTz);
+        if (match) {
+          const d = new Date(`${match[1]}T${match[2]}Z`);
+          return isNaN(d.getTime()) ? null : d;
+        }
+
+        const parsed = new Date(str);
+        return isNaN(parsed.getTime()) ? null : parsed;
+      }
+
+      function normalizeReadStatus(val) {
+        const num = Number(val);
+        if (num === 2) return 2;
+        if (num === 1) return 1;
+        if (num === 0) return 0;
+        return null;
+      }
+
+      function showError(msg) {
+        els.errorBanner.textContent = msg;
+        els.errorBanner.style.display = 'block';
+      }
+
+      function hideError() {
+        els.errorBanner.style.display = 'none';
+        els.errorBanner.textContent = '';
+      }
+
+      function handleFileUpload(file) {
+        if (!file) return;
+        hideError();
+
+        const validExt = /\.(xlsx|xls)$/i.test(file.name);
+        if (!validExt) {
+          showError('Please upload a valid Excel spreadsheet (.xlsx or .xls).');
+          return;
+        }
+
+        if (typeof XLSX === 'undefined') {
+          showError('Spreadsheet library is still loading. Please check your connection once so it can be cached offline.');
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+            const firstSheetName = workbook.SheetNames[0];
+            if (!firstSheetName) {
+              showError('The uploaded workbook contains no sheets.');
+              return;
+            }
+
+            const worksheet = workbook.Sheets[firstSheetName];
+            const rows = XLSX.utils.sheet_to_json(worksheet, { defval: null });
+
+            if (!rows || rows.length === 0) {
+              showError('The selected spreadsheet contains no data rows.');
+              return;
+            }
+
+            const sampleKeys = Object.keys(rows[0]).map(k => k.trim().toLowerCase());
+            const required = ['title', 'author', 'readstatus'];
+            const missingCols = required.filter(col => !sampleKeys.includes(col));
+            if (missingCols.length > 0) {
+              showError(`Missing required column(s): ${missingCols.join(', ')}. Please ensure the spreadsheet follows the Kobo library structure.`);
+              return;
+            }
+
+            const parsedBooks = [];
+            rows.forEach((row, idx) => {
+              const getCol = (name) => {
+                const key = Object.keys(row).find(k => k.trim().toLowerCase() === name.toLowerCase());
+                return key !== undefined ? row[key] : null;
+              };
+
+              const title = cleanText(getCol('Title'));
+              const author = cleanText(getCol('Author')) || 'Unknown Author';
+              const status = normalizeReadStatus(getCol('ReadStatus'));
+
+              if (!title && status === null) return;
+
+              const series = cleanText(getCol('Series')) || null;
+              const rawSeriesNum = getCol('SeriesNumber');
+              const seriesNumber = (rawSeriesNum !== null && rawSeriesNum !== undefined && String(rawSeriesNum).trim() !== '')
+                ? String(rawSeriesNum).trim()
+                : null;
+
+              const dateObj = parseFlexibleDate(getCol('DateLastRead'));
+              const year = dateObj ? dateObj.getUTCFullYear() : null;
+              const isoDateOnly = dateObj ? dateObj.toISOString().slice(0, 10) : null;
+
+              const rawIsbn = getCol('ISBN');
+              const isbn = (rawIsbn !== null && rawIsbn !== undefined && String(rawIsbn).trim() !== '')
+                ? String(rawIsbn).replace(/\.0$/, '').trim()
+                : null;
+
+              const publisher = cleanText(getCol('Publisher')) || null;
+
+              parsedBooks.push({
+                id: idx + 1,
+                title: title || 'Untitled',
+                author,
+                series,
+                seriesNumber,
+                status: status !== null ? status : 0,
+                dateObj,
+                year,
+                isoDateOnly,
+                isbn,
+                publisher
+              });
+            });
+
+            if (parsedBooks.length === 0) {
+              showError('No valid book records could be parsed from the spreadsheet.');
+              return;
+            }
+
+            state.rawBooks = parsedBooks;
+            els.fileBadge.textContent = `${file.name} (${ukNumberFmt.format(parsedBooks.length)} books)`;
+            els.fileBadge.style.display = 'inline-flex';
+            els.emptyState.style.display = 'none';
+            els.dashboardContent.classList.add('active');
+            els.clearFiltersBtn.disabled = false;
+
+            resetFilterControls();
+            populateFilterDropdowns();
+            applyFiltersAndRecalculate();
+          } catch (err) {
+            console.error(err);
+            showError('Unable to read the Excel file. Please verify it is a valid .xlsx or .xls file.');
+          }
+        };
+
+        reader.onerror = function () {
+          showError('An error occurred while reading the file from your device.');
+        };
+
+        reader.readAsArrayBuffer(file);
+      }
+
+      function populateFilterDropdowns() {
+        const authors = new Set();
+        const seriesSet = new Set();
+        const publishers = new Set();
+
+        state.rawBooks.forEach(b => {
+          if (b.author) authors.add(b.author);
+          if (b.series) seriesSet.add(b.series);
+          if (b.publisher) publishers.add(b.publisher);
+        });
+
+        const sortedAuthors = Array.from(authors).sort((a, b) => a.localeCompare(b, 'en-GB'));
+        els.authorFilter.innerHTML = '<option value="all">All Authors (' + sortedAuthors.length + ')</option>';
+        sortedAuthors.forEach(author => {
+          const opt = document.createElement('option');
+          opt.value = author;
+          opt.textContent = author;
+          els.authorFilter.appendChild(opt);
+        });
+
+        const sortedSeries = Array.from(seriesSet).sort((a, b) => a.localeCompare(b, 'en-GB'));
+        els.seriesFilter.innerHTML = [
+          '<option value="all">All Series &amp; Standalones</option>',
+          '<option value="__series_only__">All Series Only (' + sortedSeries.length + ')</option>',
+          '<option value="__standalone__">Standalone Books Only</option>'
+        ].join('');
+        sortedSeries.forEach(series => {
+          const opt = document.createElement('option');
+          opt.value = series;
+          opt.textContent = series;
+          els.seriesFilter.appendChild(opt);
+        });
+
+        const sortedPublishers = Array.from(publishers).sort((a, b) => a.localeCompare(b, 'en-GB'));
+        els.publisherFilter.innerHTML = '<option value="all">All Publishers (' + sortedPublishers.length + ')</option>';
+        sortedPublishers.forEach(pub => {
+          const opt = document.createElement('option');
+          opt.value = pub;
+          opt.textContent = pub;
+          els.publisherFilter.appendChild(opt);
+        });
+      }
+
+      function resetFilterControls() {
+        els.statusFilter.value = 'all';
+        els.authorFilter.value = 'all';
+        els.seriesFilter.value = 'all';
+        els.publisherFilter.value = 'all';
+        els.dateFromFilter.value = '';
+        els.dateToFilter.value = '';
+        els.authorSearchInput.value = '';
+        els.bookSearchInput.value = '';
+        state.authorPage = 1;
+        state.bookPage = 1;
+      }
+
+      function applyFiltersAndRecalculate() {
+        const statusVal = els.statusFilter.value;
+        const authorVal = els.authorFilter.value;
+        const seriesVal = els.seriesFilter.value;
+        const publisherVal = els.publisherFilter.value;
+        const dateFrom = els.dateFromFilter.value;
+        const dateTo = els.dateToFilter.value;
+
+        state.filteredBooks = state.rawBooks.filter(book => {
+          if (statusVal !== 'all' && book.status !== Number(statusVal)) return false;
+          if (authorVal !== 'all' && book.author !== authorVal) return false;
+          if (publisherVal !== 'all' && (book.publisher || '') !== publisherVal) return false;
+
+          if (seriesVal === '__series_only__' && !book.series) return false;
+          if (seriesVal === '__standalone__' && book.series) return false;
+          if (seriesVal !== 'all' && seriesVal !== '__series_only__' && seriesVal !== '__standalone__' && book.series !== seriesVal) {
+            return false;
+          }
+
+          if (dateFrom && (!book.isoDateOnly || book.isoDateOnly < dateFrom)) return false;
+          if (dateTo && (!book.isoDateOnly || book.isoDateOnly > dateTo)) return false;
+
+          return true;
+        });
+
+        state.authorPage = 1;
+        state.bookPage = 1;
+
+        updateFilterSummary();
+        updateKPIs();
+        generateInsights();
+        renderStatusChart();
+        renderYearlyChart();
+        buildAuthorSummary();
+        renderAuthorTable();
+        renderBookTable();
+      }
+
+      function updateFilterSummary() {
+        const total = state.rawBooks.length;
+        const shown = state.filteredBooks.length;
+        if (total === shown) {
+          els.filterSummaryText.textContent = `Showing all ${ukNumberFmt.format(total)} books`;
+        } else {
+          els.filterSummaryText.textContent = `Showing ${ukNumberFmt.format(shown)} of ${ukNumberFmt.format(total)} books`;
+        }
+      }
+
+      function updateKPIs() {
+        const books = state.filteredBooks;
+        const total = books.length;
+        let read = 0, reading = 0, unread = 0;
+        const authors = new Set();
+        const publishers = new Set();
+
+        books.forEach(b => {
+          if (b.status === 2) read++;
+          else if (b.status === 1) reading++;
+          else unread++;
+          if (b.author) authors.add(b.author);
+          if (b.publisher) publishers.add(b.publisher);
+        });
+
+        const pct = (n) => total > 0 ? ((n / total) * 100).toFixed(1) + '%' : '0.0%';
+
+        els.kpiTotal.textContent = ukNumberFmt.format(total);
+        els.kpiTotalSub.textContent = total === state.rawBooks.length ? 'Full library' : 'Filtered selection';
+
+        els.kpiRead.textContent = ukNumberFmt.format(read);
+        els.kpiReadSub.textContent = `${pct(read)} completion rate`;
+
+        els.kpiReading.textContent = ukNumberFmt.format(reading);
+        els.kpiReadingSub.textContent = reading === 1 ? '1 active title' : `${ukNumberFmt.format(reading)} active titles`;
+
+        els.kpiUnread.textContent = ukNumberFmt.format(unread);
+        els.kpiUnreadSub.textContent = `${pct(unread)} remaining`;
+
+        els.kpiAuthors.textContent = ukNumberFmt.format(authors.size);
+        els.kpiAuthorsSub.textContent = `Across ${ukNumberFmt.format(publishers.size)} publisher${publishers.size === 1 ? '' : 's'}`;
+      }
+
+      function generateInsights() {
+        const books = state.filteredBooks;
+        if (books.length === 0) {
+          els.insightsContainer.innerHTML = `
+            <div class="insight-item">
+              <h4>No Matching Records</h4>
+              <p>Adjust or clear your active filters to view reading insights.</p>
+            </div>
+          `;
+          return;
+        }
+
+        const insights = [];
+        const total = books.length;
+        const readBooks = books.filter(b => b.status === 2);
+        const readingBooks = books.filter(b => b.status === 1);
+        const unreadBooks = books.filter(b => b.status === 0);
+
+        const completionRate = ((readBooks.length / total) * 100).toFixed(1);
+        insights.push({
+          title: 'Library Completion Ratio',
+          text: `${ukNumberFmt.format(readBooks.length)} of ${ukNumberFmt.format(total)} books (${completionRate}%) are marked as read, leaving ${ukNumberFmt.format(unreadBooks.length)} unread and ${ukNumberFmt.format(readingBooks.length)} currently in progress.`
+        });
+
+        const yearCounts = {};
+        readBooks.forEach(b => {
+          if (b.year) yearCounts[b.year] = (yearCounts[b.year] || 0) + 1;
+        });
+        const years = Object.keys(yearCounts).map(Number).sort((a, b) => a - b);
+        if (years.length > 0) {
+          let peakYear = years[0];
+          years.forEach(y => {
+            if (yearCounts[y] > yearCounts[peakYear]) peakYear = y;
+          });
+          const latestYear = years[years.length - 1];
+          const avgPerYear = (readBooks.filter(b => b.year).length / years.length).toFixed(1);
+          insights.push({
+            title: 'Peak Reading Year & Pace',
+            text: `${peakYear} was the most productive year with ${ukNumberFmt.format(yearCounts[peakYear])} completed books (averaging ${avgPerYear} books/year across ${years.length} active year${years.length === 1 ? '' : 's'}). In ${latestYear}, ${ukNumberFmt.format(yearCounts[latestYear])} books have been finished.`
+          });
+        }
+
+        const authorMap = {};
+        books.forEach(b => {
+          if (!authorMap[b.author]) authorMap[b.author] = { total: 0, read: 0, unread: 0 };
+          authorMap[b.author].total++;
+          if (b.status === 2) authorMap[b.author].read++;
+          if (b.status === 0) authorMap[b.author].unread++;
+        });
+        const authorList = Object.entries(authorMap);
+        if (authorList.length > 0) {
+          authorList.sort((a, b) => b[1].total - a[1].total || b[1].read - a[1].read);
+          const [topAuthor, topStats] = authorList[0];
+          const topAuthorPct = ((topStats.read / topStats.total) * 100).toFixed(0);
+          insights.push({
+            title: 'Top Author Concentration',
+            text: `${topAuthor} accounts for the largest share with ${ukNumberFmt.format(topStats.total)} book${topStats.total === 1 ? '' : 's'} (${ukNumberFmt.format(topStats.read)} read, ${ukNumberFmt.format(topStats.unread)} unread — ${topAuthorPct}% completed).`
+          });
+        }
+
+        const seriesBooks = books.filter(b => b.series);
+        const standaloneBooks = books.filter(b => !b.series);
+        if (seriesBooks.length > 0 && standaloneBooks.length > 0) {
+          const seriesReadPct = ((seriesBooks.filter(b => b.status === 2).length / seriesBooks.length) * 100).toFixed(1);
+          const standaloneReadPct = ((standaloneBooks.filter(b => b.status === 2).length / standaloneBooks.length) * 100).toFixed(1);
+          const higherType = Number(seriesReadPct) >= Number(standaloneReadPct) ? 'Series titles' : 'Standalone titles';
+          insights.push({
+            title: 'Series vs Standalone Engagement',
+            text: `${higherType} show a higher completion rate: ${seriesReadPct}% of series books (${ukNumberFmt.format(seriesBooks.length)} total) are read compared with ${standaloneReadPct}% of standalone books (${ukNumberFmt.format(standaloneBooks.length)} total).`
+          });
+        } else if (readingBooks.length > 0) {
+          const titles = readingBooks.slice(0, 3).map(b => b.title).join(', ');
+          insights.push({
+            title: 'Currently in Progress',
+            text: `Active reading queue (${ukNumberFmt.format(readingBooks.length)}): ${titles}${readingBooks.length > 3 ? '…' : ''}.`
+          });
+        }
+
+        els.insightsContainer.innerHTML = insights.map(item => `
+          <div class="insight-item">
+            <h4>${escapeHtml(item.title)}</h4>
+            <p>${escapeHtml(item.text)}</p>
+          </div>
+        `).join('');
+      }
+
+      function renderStatusChart() {
+        if (typeof Chart === 'undefined') return;
+        const ctx = document.getElementById('statusChart').getContext('2d');
+        let read = 0, reading = 0, unread = 0;
+        state.filteredBooks.forEach(b => {
+          if (b.status === 2) read++;
+          else if (b.status === 1) reading++;
+          else unread++;
+        });
+
+        if (state.statusChart) state.statusChart.destroy();
+
+        state.statusChart = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: ['Read (2)', 'Being Read (1)', 'Unread (0)'],
+            datasets: [{
+              data: [read, reading, unread],
+              backgroundColor: ['#1b7a5a', '#d97706', '#94a3b8'],
+              borderColor: '#ffffff',
+              borderWidth: 2,
+              hoverOffset: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: {
+                  usePointStyle: true,
+                  padding: 16,
+                  font: { size: 12, family: 'inherit' }
+                }
+              },
+              tooltip: {
+                callbacks: {
+                  label: function (context) {
+                    const val = context.raw || 0;
+                    const total = read + reading + unread;
+                    const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+                    return ` ${context.label}: ${ukNumberFmt.format(val)} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      function renderYearlyChart() {
+        if (typeof Chart === 'undefined') return;
+        const ctx = document.getElementById('yearlyChart').getContext('2d');
+        const yearCounts = {};
+
+        state.filteredBooks.forEach(b => {
+          if (b.status === 2 && b.year) {
+            yearCounts[b.year] = (yearCounts[b.year] || 0) + 1;
+          }
+        });
+
+        const sortedYears = Object.keys(yearCounts).map(Number).sort((a, b) => a - b);
+        const counts = sortedYears.map(y => yearCounts[y]);
+
+        if (state.yearlyChart) state.yearlyChart.destroy();
+
+        state.yearlyChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: sortedYears.map(String),
+            datasets: [{
+              label: 'Books Read',
+              data: counts,
+              backgroundColor: '#1e3a5f',
+              hoverBackgroundColor: '#152a45',
+              borderRadius: 6,
+              maxBarThickness: 48
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: function (context) {
+                    return ` Books Read: ${ukNumberFmt.format(context.raw || 0)}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { font: { size: 12, weight: '600' } }
+              },
+              y: {
+                beginAtZero: true,
+                ticks: { precision: 0, font: { size: 12 } },
+                grid: { color: '#eef1f5' }
+              }
+            }
+          }
+        });
+      }
+
+      function buildAuthorSummary() {
+        const map = new Map();
+        state.filteredBooks.forEach(b => {
+          if (!map.has(b.author)) {
+            map.set(b.author, { author: b.author, total: 0, read: 0, reading: 0, unread: 0, rate: 0 });
+          }
+          const entry = map.get(b.author);
+          entry.total++;
+          if (b.status === 2) entry.read++;
+          else if (b.status === 1) entry.reading++;
+          else entry.unread++;
+        });
+
+        state.authorSummary = Array.from(map.values()).map(item => ({
+          ...item,
+          rate: item.total > 0 ? (item.read / item.total) * 100 : 0
+        }));
+      }
+
+      function renderAuthorTable() {
+        const query = els.authorSearchInput.value.trim().toLowerCase();
+        let list = state.authorSummary;
+        if (query) {
+          list = list.filter(a => a.author.toLowerCase().includes(query));
+        }
+
+        const { key, dir } = state.authorSort;
+        const mult = dir === 'asc' ? 1 : -1;
+        list = [...list].sort((a, b) => {
+          if (key === 'author') return a.author.localeCompare(b.author, 'en-GB') * mult;
+          const diff = (a[key] - b[key]) * mult;
+          return diff !== 0 ? diff : a.author.localeCompare(b.author, 'en-GB');
+        });
+
+        state.filteredAuthors = list;
+        const total = list.length;
+        const totalPages = Math.max(1, Math.ceil(total / state.authorPageSize));
+        if (state.authorPage > totalPages) state.authorPage = totalPages;
+
+        const startIdx = (state.authorPage - 1) * state.authorPageSize;
+        const pageSlice = list.slice(startIdx, startIdx + state.authorPageSize);
+
+        els.authorCountMeta.textContent = `${ukNumberFmt.format(total)} author${total === 1 ? '' : 's'}`;
+
+        if (pageSlice.length === 0) {
+          els.authorTableBody.innerHTML = `<tr><td colspan="6" class="muted-cell" style="text-align:center;padding:20px;">No authors match the current filter.</td></tr>`;
+          els.authorPageInfo.textContent = 'Showing 0–0 of 0';
+        } else {
+          els.authorTableBody.innerHTML = pageSlice.map(row => `
+            <tr>
+              <td><a class="author-link" data-author="${escapeAttr(row.author)}">${escapeHtml(row.author)}</a></td>
+              <td class="num"><strong>${ukNumberFmt.format(row.total)}</strong></td>
+              <td class="num" style="color: var(--status-read); font-weight: 600;">${ukNumberFmt.format(row.read)}</td>
+              <td class="num" style="color: var(--status-reading);">${ukNumberFmt.format(row.reading)}</td>
+              <td class="num" style="color: var(--status-unread);">${ukNumberFmt.format(row.unread)}</td>
+              <td class="num">
+                <span class="progress-bar-bg"><span class="progress-bar-fill" style="width:${row.rate.toFixed(0)}%"></span></span>
+                <span>${row.rate.toFixed(0)}%</span>
+              </td>
+            </tr>
+          `).join('');
+
+          const endIdx = Math.min(startIdx + pageSlice.length, total);
+          els.authorPageInfo.textContent = `Showing ${ukNumberFmt.format(startIdx + 1)}–${ukNumberFmt.format(endIdx)} of ${ukNumberFmt.format(total)}`;
+        }
+
+        els.authorPrevBtn.disabled = state.authorPage <= 1;
+        els.authorNextBtn.disabled = state.authorPage >= totalPages;
+      }
+
+      function renderBookTable() {
+        const query = els.bookSearchInput.value.trim().toLowerCase();
+        let list = state.filteredBooks;
+        if (query) {
+          list = list.filter(b =>
+            b.title.toLowerCase().includes(query) ||
+            b.author.toLowerCase().includes(query) ||
+            (b.series && b.series.toLowerCase().includes(query)) ||
+            (b.publisher && b.publisher.toLowerCase().includes(query)) ||
+            (b.isbn && b.isbn.toLowerCase().includes(query))
+          );
+        }
+
+        const { key, dir } = state.bookSort;
+        const mult = dir === 'asc' ? 1 : -1;
+        list = [...list].sort((a, b) => {
+          if (key === 'date') {
+            const ta = a.dateObj ? a.dateObj.getTime() : 0;
+            const tb = b.dateObj ? b.dateObj.getTime() : 0;
+            return (ta - tb) * mult;
+          }
+          if (key === 'status') return (a.status - b.status) * mult;
+          const va = (a[key] || '').toString();
+          const vb = (b[key] || '').toString();
+          return va.localeCompare(vb, 'en-GB') * mult;
+        });
+
+        const total = list.length;
+        const totalPages = Math.max(1, Math.ceil(total / state.bookPageSize));
+        if (state.bookPage > totalPages) state.bookPage = totalPages;
+
+        const startIdx = (state.bookPage - 1) * state.bookPageSize;
+        const pageSlice = list.slice(startIdx, startIdx + state.bookPageSize);
+
+        els.bookCountMeta.textContent = `${ukNumberFmt.format(total)} book${total === 1 ? '' : 's'}`;
+
+        if (pageSlice.length === 0) {
+          els.bookTableBody.innerHTML = `<tr><td colspan="6" class="muted-cell" style="text-align:center;padding:20px;">No books match the current filter.</td></tr>`;
+          els.bookPageInfo.textContent = 'Showing 0–0 of 0';
+        } else {
+          els.bookTableBody.innerHTML = pageSlice.map(b => {
+            const seriesDisplay = b.series
+              ? `${escapeHtml(b.series)}${b.seriesNumber ? ` #${escapeHtml(b.seriesNumber)}` : ''}`
+              : '<span class="muted-cell">—</span>';
+
+            let statusBadge = '';
+            if (b.status === 2) statusBadge = '<span class="status-badge status-read">Read</span>';
+            else if (b.status === 1) statusBadge = '<span class="status-badge status-reading">Being Read</span>';
+            else statusBadge = '<span class="status-badge status-unread">Unread</span>';
+
+            return `
+              <tr>
+                <td><strong>${escapeHtml(b.title)}</strong></td>
+                <td>${escapeHtml(b.author)}</td>
+                <td>${seriesDisplay}</td>
+                <td>${statusBadge}</td>
+                <td>${formatUKDate(b.dateObj)}</td>
+                <td>${b.publisher ? escapeHtml(b.publisher) : '<span class="muted-cell">—</span>'}</td>
+              </tr>
+            `;
+          }).join('');
+
+          const endIdx = Math.min(startIdx + pageSlice.length, total);
+          els.bookPageInfo.textContent = `Showing ${ukNumberFmt.format(startIdx + 1)}–${ukNumberFmt.format(endIdx)} of ${ukNumberFmt.format(total)}`;
+        }
+
+        els.bookPrevBtn.disabled = state.bookPage <= 1;
+        els.bookNextBtn.disabled = state.bookPage >= totalPages;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function escapeAttr(str) {
+        return escapeHtml(str);
+      }
+
+      els.importBtn.addEventListener('click', () => {
+        els.fileInput.value = '';
+        els.fileInput.click();
+      });
+
+      els.emptyImportBtn.addEventListener('click', () => {
+        els.fileInput.value = '';
+        els.fileInput.click();
+      });
+
+      els.fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+        }
+      });
+
+      els.emptyState.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        els.emptyState.classList.add('dragover');
+      });
+
+      els.emptyState.addEventListener('dragleave', () => {
+        els.emptyState.classList.remove('dragover');
+      });
+
+      els.emptyState.addEventListener('drop', (e) => {
+        e.preventDefault();
+        els.emptyState.classList.remove('dragover');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFileUpload(e.dataTransfer.files[0]);
+        }
+      });
+
+      [
+        els.statusFilter,
+        els.authorFilter,
+        els.seriesFilter,
+        els.publisherFilter,
+        els.dateFromFilter,
+        els.dateToFilter
+      ].forEach(ctrl => {
+        ctrl.addEventListener('change', applyFiltersAndRecalculate);
+      });
+
+      els.clearFiltersBtn.addEventListener('click', () => {
+        if (state.rawBooks.length === 0) return;
+        resetFilterControls();
+        applyFiltersAndRecalculate();
+      });
+
+      els.authorSearchInput.addEventListener('input', () => {
+        state.authorPage = 1;
+        renderAuthorTable();
+      });
+
+      els.authorPrevBtn.addEventListener('click', () => {
+        if (state.authorPage > 1) {
+          state.authorPage--;
+          renderAuthorTable();
+        }
+      });
+
+      els.authorNextBtn.addEventListener('click', () => {
+        state.authorPage++;
+        renderAuthorTable();
+      });
+
+      document.querySelectorAll('#authorTable th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+          const key = th.dataset.sort;
+          if (state.authorSort.key === key) {
+            state.authorSort.dir = state.authorSort.dir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.authorSort.key = key;
+            state.authorSort.dir = key === 'author' ? 'asc' : 'desc';
+          }
+          renderAuthorTable();
+        });
+      });
+
+      els.authorTableBody.addEventListener('click', (e) => {
+        const link = e.target.closest('.author-link');
+        if (!link) return;
+        const authorName = link.dataset.author;
+        if (authorName) {
+          els.authorFilter.value = authorName;
+          applyFiltersAndRecalculate();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+
+      els.bookSearchInput.addEventListener('input', () => {
+        state.bookPage = 1;
+        renderBookTable();
+      });
+
+      els.bookPrevBtn.addEventListener('click', () => {
+        if (state.bookPage > 1) {
+          state.bookPage--;
+          renderBookTable();
+        }
+      });
+
+      els.bookNextBtn.addEventListener('click', () => {
+        state.bookPage++;
+        renderBookTable();
+      });
+
+      document.querySelectorAll('#bookTable th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+          const key = th.dataset.sort;
+          if (state.bookSort.key === key) {
+            state.bookSort.dir = state.bookSort.dir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.bookSort.key = key;
+            state.bookSort.dir = key === 'date' ? 'desc' : 'asc';
+          }
+          renderBookTable();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
